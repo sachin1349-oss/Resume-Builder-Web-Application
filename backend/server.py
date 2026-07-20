@@ -73,6 +73,14 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def on_startup():
+    # If the DB failed to initialize, skip DB setup so the app can still start
+    # in a local/dev environment. Routes that rely on the DB will still error
+    # at runtime if used.
+    from database import db as _db
+    if _db is None:
+        log.warning("Database unavailable — skipping index creation and seed on startup")
+        return
+
     # Indexes (idempotent).
     await db.users.create_index("email", unique=True)
     await db.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
