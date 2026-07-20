@@ -48,9 +48,12 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-5.2")
 
 
+# Allow model selection via env so upgrades are configurable without code changes
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", os.environ.get("LLM_MODEL", "gemini-1.0"))
+
 def _client(system_message: str):
     return genai.GenerativeModel(
-        model_name="gemini-2.5-flash",
+        model_name=GEMINI_MODEL,
         system_instruction=system_message,
     )
 
