@@ -13,6 +13,12 @@ import json
 import re
 import uuid
 import logging
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load backend .env so GEMINI_API_KEY and other env vars are available when
+# this module is imported (server imports ai_service at startup).
+load_dotenv(Path(__file__).parent / ".env")
 
 try:
     import google.generativeai as genai
@@ -44,7 +50,7 @@ LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-5.2")
 
 def _client(system_message: str):
     return genai.GenerativeModel(
-        model_name="gemini-2.0-flash",
+        model_name="gemini-2.5-flash",
         system_instruction=system_message,
     )
 
