@@ -73,12 +73,19 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def on_startup():
-    # If the DB failed to initialize, skip DB setup so the app can still start
-    # in a local/dev environment. Routes that rely on the DB will still error
-    # at runtime if used.
-    from database import db as _db
-    if _db is None:
-        log.warning("Database unavailable — skipping index creation and seed on startup")
+    # Attempt a lightweight DB ping during startup. AsyncIOMotorClient does not
+    # raise on construction, so we must explicitly check connectivity and skip
+    # DB setup if the cluster is unreachable.
+    from database import mongo_client as _client, db as _db
+    if _client is None or _db is None:
+        log.warning("Database client not available — skipping DB setup on startup")
+        return
+
+    try:
+        # ping the server to ensure TLS/connection works
+        await _client.admin.command("ping")
+    except Exception as e:
+        log.warning("MongoDB unreachable during startup — skipping DB setup: %s", e)
         return
 
     # Indexes (idempotent).
