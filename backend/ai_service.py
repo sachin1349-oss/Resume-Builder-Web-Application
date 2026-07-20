@@ -14,7 +14,26 @@ import re
 import uuid
 import logging
 
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+try:
+    import google.generativeai as genai
+    # GEMINI_API_KEY is optional for local dev; if missing we disable LLM calls so
+    # the API can still start. Use env var to enable.
+    _gemini_key = os.environ.get("GEMINI_API_KEY")
+    if _gemini_key:
+        try:
+            genai.configure(api_key=_gemini_key)
+            LLM_ENABLED = True
+        except Exception:
+            # If configuration fails, treat as not configured.
+            genai = None
+            LLM_ENABLED = False
+    else:
+        genai = None
+        LLM_ENABLED = False
+except Exception:
+    # Import errors or other issues — mark LLM as unavailable but don't crash app.
+    genai = None
+    LLM_ENABLED = False
 
 logger = logging.getLogger(__name__)
 
@@ -23,14 +42,11 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-5.2")
 
 
-def _client(system_message: str) -> LlmChat:
-    """Instantiate a per-request LlmChat client. Fresh session id keeps
-    responses stateless (we store our own history in Mongo per-user)."""
-    return LlmChat(
-        api_key=os.environ["EMERGENT_LLM_KEY"],
-        session_id=str(uuid.uuid4()),
-        system_message=system_message,
-    ).with_model(LLM_PROVIDER, LLM_MODEL)
+def _client(system_message: str):
+    return genai.GenerativeModel(
+        model_name="gemini-2.0-flash",
+        system_instruction=system_message,
+    )
 
 
 def _extract_json(raw: str) -> dict:
@@ -47,10 +63,17 @@ def _extract_json(raw: str) -> dict:
 
 
 async def _ask(system: str, user: str) -> dict:
-    chat = _client(system)
+    # If the LLM provider is not configured, return a clear error instead of
+    # raising during import/startup. This lets the FastAPI app come up and
+    # return 503-like errors from endpoints when functionality is requested.
+    if globals().get("genai") is None:
+        logger.warning("LLM provider not configured — GEMINI_API_KEY missing or import failed")
+        return {"error": "LLM provider not configured"}
+
+    model = _client(system)
     try:
-        response = await chat.send_message(UserMessage(text=user))
-        return _extract_json(response)
+        response = await model.generate_content_async(user)
+        return _extract_json(response.text)
     except Exception as e:
         logger.exception("LLM call failed")
         return {"error": str(e)}
