@@ -53,7 +53,7 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", os.environ.get("LLM_MODEL", "gemin
 
 def _client(system_message: str):
     return genai.GenerativeModel(
-        model_name=GEMINI_MODEL,
+        model_name="models/gemini-flash-latest",
         system_instruction=system_message,
     )
 
